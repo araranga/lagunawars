@@ -10,6 +10,7 @@ import {
   type CreepVisual, type HeroVisual, type StructureVisual,
 } from './models';
 import { VfxManager } from './vfx';
+import { buildArenaMap } from './map';
 import { sound } from './sound';
 import { Ui } from './ui';
 
@@ -23,8 +24,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0d1520);
-scene.fog = new THREE.Fog(0x0d1520, 45, 90);
+scene.background = new THREE.Color(0x9fb8c9);
+scene.fog = new THREE.Fog(0x9fb8c9, 55, 135);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 new RGBELoader().load('/hdri/sky.hdr', hdr => {
@@ -55,54 +56,14 @@ sun.shadow.camera.top = 22;
 sun.shadow.camera.bottom = -22;
 scene.add(sun, sun.target);
 
-// Arena: grass field, stone single lane, borders, base pads
 const { game } = CONFIG;
 const laneLen = game.lane.length + 12;
 const laneWidth = game.lane.width;
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(laneLen + 30, laneWidth + 30),
-  new THREE.MeshStandardMaterial({ color: 0x1c3329, roughness: 1 }),
-);
-ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
-scene.add(ground);
-
-const lane = new THREE.Mesh(
-  new THREE.PlaneGeometry(laneLen, laneWidth),
-  new THREE.MeshStandardMaterial({ color: 0x555b62, roughness: 0.95 }),
-);
-lane.rotation.x = -Math.PI / 2;
-lane.position.y = 0.01;
-lane.receiveShadow = true;
-scene.add(lane);
-
-// Lane border trim & center line
-for (const z of [-laneWidth / 2, laneWidth / 2]) {
-  const wall = new THREE.Mesh(
-    new THREE.BoxGeometry(laneLen, 0.6, 0.5),
-    new THREE.MeshStandardMaterial({ color: 0x38424d, roughness: 0.9 }),
-  );
-  wall.position.set(0, 0.3, z);
-  wall.castShadow = true;
-  scene.add(wall);
-}
-const centerLine = new THREE.Mesh(
-  new THREE.PlaneGeometry(laneLen, 0.12),
-  new THREE.MeshBasicMaterial({ color: 0x8a929c, transparent: true, opacity: 0.35 }),
-);
-centerLine.rotation.x = -Math.PI / 2;
-centerLine.position.y = 0.02;
-scene.add(centerLine);
-
-for (const [x, color] of [[-30, 0x2a5bb5], [30, 0xb52a2a]] as const) {
-  const pad = new THREE.Mesh(
-    new THREE.CircleGeometry(5.2, 24),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28 }),
-  );
-  pad.rotation.x = -Math.PI / 2;
-  pad.position.set(x, 0.025, 0);
-  scene.add(pad);
-}
+buildArenaMap(scene, {
+  laneLen,
+  laneWidth,
+  bases: [{ x: -30, color: 0x2a5bb5 }, { x: 30, color: 0xb52a2a }],
+});
 
 const vfx = new VfxManager(scene);
 
