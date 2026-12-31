@@ -46,7 +46,8 @@ npm run dev
 
 ## Assets and licenses
 
-- `client/public/models/hero.glb` — Animated Knight "Knight Character" by Quaternius, CC0 (via models.codelove.in). Replace with your own rig if needed: the loader uses the `Palm.R` (or `RightHand`) bone for the weapon, `Idle_swordRight` / `Run_swordRight` / `Run_swordAttack` clips, and a `TeamColor` material if present (otherwise a team cape and tabard are added).
+- Hero is a procedural armored warrior (code-built in `client/src/warrior.ts`) modeled after the provided character reference: steel/leather armor, gold trim, chainmail skirt, long hair/beard, round back shield, and team-colored cape/tabard. No rigged GLB is required.
+- `client/public/models/hero.glb` — optional Quaternius "Knight Character" (CC0, via models.codelove.in). It is not used by default; set `USE_GLB_HERO = true` in `client/src/heroModel.ts` to try it. The loader uses the `Palm.R` (or `RightHand`) bone for the weapon and `Idle_swordRight` / `Run_swordRight` / `Run_swordAttack` clips.
 - `client/public/hdri/sky.hdr` — Poly Haven "Kloppenheim 02 (Pure Sky)", CC0.
 - Everything else (map textures, rocks, trees, weapons, effects, sounds) is procedural in code.
 

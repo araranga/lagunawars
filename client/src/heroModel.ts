@@ -4,7 +4,8 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { CONFIG, type HeroState } from '@lagunawars/shared';
 import { HpBar } from './hpbar';
-import { buildWeapon, createHeroVisual, makeLabel, teamColor, type HeroVisual } from './models';
+import { buildWeapon, makeLabel, teamColor, type HeroVisual } from './models';
+import { animateWarriorPose, createWarriorVisual } from './warrior';
 
 const TEAM_TINT_MATERIAL = /teamcolor/i;
 const FADE_TIME = 0.2;
@@ -14,13 +15,17 @@ const HAND_BONE = /palm\.?r$|righthand$/i;
 let template: GLTF | null = null;
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
+/** Off by default: the hero is the code-built warrior from the character sheet. Set true to use a rigged hero.glb. */
+const USE_GLB_HERO = false;
+
 export async function loadHeroTemplate(url: string): Promise<void> {
+  if (!USE_GLB_HERO) return;
   template = await loader.loadAsync(url);
 }
 
-/** Uses hero.glb when loaded, otherwise the procedural warrior. */
+/** Uses hero.glb when enabled and loaded, otherwise the warrior from the character sheet. */
 export function createHeroRig(hero: HeroState): HeroVisual {
-  return template ? createGltfHeroVisual(hero, template) : createHeroVisual(hero);
+  return template ? createGltfHeroVisual(hero, template) : createWarriorVisual(hero);
 }
 
 /** Picks the first clip matching the preferred patterns, in order. */
@@ -168,6 +173,11 @@ export function updateHeroRig(v: HeroVisual, dt: number, hero: HeroState, simNow
       v.currentAction = attack;
       v.attackUntil = simNow + attack.getClip().duration * 0.8;
     }
+  }
+
+  // Procedural warrior (no GLB mixer): animate legs/arms from movement speed.
+  if (v.pose) {
+    animateWarriorPose(v, dt, speed);
   }
 
   if (!v.actions || simNow < v.attackUntil) return;

@@ -74,83 +74,10 @@ export interface HeroVisual {
   prevX: number;
   prevZ: number;
   bobPhase: number;
+  pose?: { legL: THREE.Group; legR: THREE.Group; armL: THREE.Group; armR: THREE.Group; phase: number };
   mixer?: THREE.AnimationMixer;
   actions?: { idle?: THREE.AnimationAction; run?: THREE.AnimationAction; attack?: THREE.AnimationAction };
   currentAction?: THREE.AnimationAction;
-}
-
-/** Armored warrior: broad shoulders, large hands, open-faced helmet with short crest, team cape/tabard. */
-export function createHeroVisual(hero: HeroState): HeroVisual {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-
-  const tc = teamColor(hero.team);
-  const plate = mat(STEEL, { metalness: 0.65, roughness: 0.4 });
-  const dark = mat(DARK_STEEL, { metalness: 0.5 });
-  const leather = mat(LEATHER);
-  const team = mat(tc, { roughness: 0.65 });
-
-  // Legs & boots
-  body.add(box(0.24, 0.65, 0.26, dark, -0.2, 0.33, 0));
-  body.add(box(0.24, 0.65, 0.26, dark, 0.2, 0.33, 0));
-  body.add(box(0.28, 0.18, 0.36, leather, -0.2, 0.09, 0.04));
-  body.add(box(0.28, 0.18, 0.36, leather, 0.2, 0.09, 0.04));
-
-  // Torso: chest plate + team tabard
-  body.add(box(0.72, 0.72, 0.44, plate, 0, 1.02, 0));
-  body.add(box(0.32, 0.62, 0.05, team, 0, 1.0, 0.24));
-  body.add(box(0.8, 0.12, 0.48, leather, 0, 0.68, 0));
-
-  // Broad shoulder guards + arms + large hands
-  body.add(sphere(0.24, plate, -0.52, 1.3, 0));
-  body.add(sphere(0.24, plate, 0.52, 1.3, 0));
-  body.add(box(0.2, 0.55, 0.2, dark, -0.52, 0.98, 0.04));
-  body.add(box(0.2, 0.55, 0.2, dark, 0.52, 0.98, 0.12));
-  body.add(sphere(0.14, leather, -0.52, 0.68, 0.06));
-  body.add(sphere(0.15, leather, 0.52, 0.68, 0.16));
-
-  // Cape flowing behind
-  const cape = box(0.66, 0.85, 0.06, team, 0, 0.95, -0.28);
-  cape.rotation.x = -0.16;
-  body.add(cape);
-
-  // Open-faced helmet with short crest
-  body.add(cyl(0.23, 0.25, 0.38, plate, 0, 1.62, 0, 10));
-  body.add(box(0.34, 0.1, 0.14, dark, 0, 1.58, 0.19)); // visor brow
-  body.add(box(0.08, 0.22, 0.36, team, 0, 1.88, 0));   // crest
-
-  // Team ground ring & name tag
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.56, 0.72, 24),
-    new THREE.MeshBasicMaterial({ color: tc, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.03;
-  root.add(ring);
-
-  if (!hero.isBot) {
-    const label = makeLabel(hero.name, hero.team === 'blue' ? '#9ec5ff' : '#ffaaaa');
-    label.position.y = 2.7;
-    root.add(label);
-  }
-
-  const hpBar = new HpBar(hero.team, 1.4, 2.2);
-  root.add(hpBar.sprite);
-
-  // Weapon mount in right hand
-  const weaponMount = new THREE.Group();
-  weaponMount.position.set(0.55, 0.78, 0.2);
-  body.add(weaponMount);
-  const weapon = buildWeapon(hero.loadout.weaponId, tc);
-  weaponMount.add(weapon);
-
-  return {
-    root, body, weaponMount, weapon, ring, hpBar,
-    weaponId: hero.loadout.weaponId, weaponBase: new THREE.Vector3(0.55, 0.78, 0.2), swingAt: 0,
-    lastAttackSwingAt: -10, lastSwingAt: hero.attackSwingAt, attackUntil: 0,
-    prevX: hero.x, prevZ: hero.z, bobPhase: Math.random() * 6,
-  };
 }
 
 /** Every weapon has a distinct silhouette matching the design doc. */
