@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CreepState, HeroState, StructureState, Team } from '@lagunawars/shared';
+import { HpBar } from './hpbar';
 
 const TEAM_BLUE = 0x3b82f6;
 const TEAM_RED = 0xef4444;
@@ -63,9 +64,7 @@ export interface HeroVisual {
   weaponMount: THREE.Group;
   weapon: THREE.Group;
   ring: THREE.Mesh;
-  hpBar: THREE.Mesh;
-  hpFill: THREE.Mesh;
-  shieldFill: THREE.Mesh;
+  hpBar: HpBar;
   weaponId: string;
   swingAt: number;
   lastAttackSwingAt: number;
@@ -124,20 +123,12 @@ export function createHeroVisual(hero: HeroState): HeroVisual {
 
   if (!hero.isBot) {
     const label = makeLabel(hero.name, hero.team === 'blue' ? '#9ec5ff' : '#ffaaaa');
+    label.position.y = 2.7;
     root.add(label);
   }
 
-  // Floating HP bar
-  const hpBar = new THREE.Group();
-  hpBar.position.y = 2.15;
-  const bg = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.14), new THREE.MeshBasicMaterial({ color: 0x101820, side: THREE.DoubleSide }));
-  const hpFill = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 0.1), new THREE.MeshBasicMaterial({ color: tc, side: THREE.DoubleSide }));
-  hpFill.position.z = 0.01;
-  const shieldFill = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 0.1), new THREE.MeshBasicMaterial({ color: 0xffee66, side: THREE.DoubleSide }));
-  shieldFill.position.z = 0.02;
-  shieldFill.visible = false;
-  hpBar.add(bg, hpFill, shieldFill);
-  root.add(hpBar);
+  const hpBar = new HpBar(hero.team, 1.4, 2.2);
+  root.add(hpBar.sprite);
 
   // Weapon mount in right hand
   const weaponMount = new THREE.Group();
@@ -147,8 +138,8 @@ export function createHeroVisual(hero: HeroState): HeroVisual {
   weaponMount.add(weapon);
 
   return {
-    root, body, weaponMount, weapon, ring, hpBar: hpBar as unknown as THREE.Mesh,
-    hpFill, shieldFill, weaponId: hero.loadout.weaponId, swingAt: 0,
+    root, body, weaponMount, weapon, ring, hpBar,
+    weaponId: hero.loadout.weaponId, swingAt: 0,
     lastAttackSwingAt: -10, bobPhase: Math.random() * 6,
   };
 }
@@ -328,7 +319,7 @@ export function animateWeaponVisual(v: HeroVisual, hero: HeroState, now: number)
   void v.lastAttackSwingAt;
 }
 
-export interface CreepVisual { root: THREE.Group; hpFill: THREE.Mesh; creepType: CreepState['creepType']; }
+export interface CreepVisual { root: THREE.Group; hpBar: HpBar; creepType: CreepState['creepType']; }
 
 /** Stone-and-iron constructs, team glow eyes & chest core. */
 export function createCreepVisual(c: CreepState): CreepVisual {
@@ -364,16 +355,12 @@ export function createCreepVisual(c: CreepState): CreepVisual {
     root.add(sphere(0.16, glow, 0, 0.85, 0.52));
   }
 
-  const hpFill = new THREE.Mesh(
-    new THREE.PlaneGeometry(1, 0.1),
-    new THREE.MeshBasicMaterial({ color: teamColor(c.team), side: THREE.DoubleSide }),
-  );
-  hpFill.position.y = c.creepType === 'siege' ? 2.2 : 1.65;
-  root.add(hpFill);
-  return { root, hpFill, creepType: c.creepType };
+  const hpBar = new HpBar(c.team, 0.9, c.creepType === 'siege' ? 2.2 : 1.65);
+  root.add(hpBar.sprite);
+  return { root, hpBar, creepType: c.creepType };
 }
 
-export interface StructureVisual { root: THREE.Group; hpFill: THREE.Mesh; kind: 'tower' | 'core'; }
+export interface StructureVisual { root: THREE.Group; hpBar: HpBar; kind: 'tower' | 'core'; }
 
 export function createStructureVisual(s: StructureState): StructureVisual {
   const root = new THREE.Group();
@@ -390,12 +377,8 @@ export function createStructureVisual(s: StructureState): StructureVisual {
   root.add(crystal);
   root.add(new THREE.PointLight(tc, 1.4, 10));
 
-  const hpFill = new THREE.Mesh(
-    new THREE.PlaneGeometry(size * 2.4, 0.16),
-    new THREE.MeshBasicMaterial({ color: tc, side: THREE.DoubleSide }),
-  );
-  hpFill.position.y = s.kind === 'core' ? 5.3 : 4.3;
-  root.add(hpFill);
+  const hpBar = new HpBar(s.team, size * 2.4, s.kind === 'core' ? 5.3 : 4.3);
+  root.add(hpBar.sprite);
 
-  return { root, hpFill, kind: s.kind };
+  return { root, hpBar, kind: s.kind };
 }

@@ -273,13 +273,7 @@ function handleSnapshot(snap: Snapshot) {
       heroVisuals.set(h.id, v);
       scene.add(v.root);
     }
-    v.hpFill.scale.x = Math.max(0.001, h.hp / h.maxHp);
-    v.hpFill.position.x = -(1 - h.hp / h.maxHp) * 0.58;
-    v.shieldFill.visible = h.shield > 0;
-    if (h.shield > 0) {
-      v.shieldFill.scale.x = Math.min(1, h.shield / h.maxHp);
-      v.shieldFill.position.x = -(1 - Math.min(1, h.shield / h.maxHp)) * 0.58;
-    }
+    v.hpBar.set(h.hp / h.maxHp, h.shield / h.maxHp);
     v.root.visible = h.alive;
     v.root.userData.tx = h.x;
     v.root.userData.tz = h.z;
@@ -291,7 +285,7 @@ function handleSnapshot(snap: Snapshot) {
     }
   }
   for (const [id, v] of heroVisuals) {
-    if (!liveHeroes.has(id)) { scene.remove(v.root); heroVisuals.delete(id); }
+    if (!liveHeroes.has(id)) { scene.remove(v.root); v.hpBar.dispose(); heroVisuals.delete(id); }
   }
 
   // Sync creep visuals
@@ -304,14 +298,13 @@ function handleSnapshot(snap: Snapshot) {
       creepVisuals.set(c.id, v);
       scene.add(v.root);
     }
-    v.hpFill.scale.x = Math.max(0.001, c.hp / c.maxHp);
-    v.hpFill.position.x = -(1 - c.hp / c.maxHp) * 0.5;
+    v.hpBar.set(c.hp / c.maxHp);
     v.root.visible = c.alive;
     v.root.userData.tx = c.x;
     v.root.userData.tz = c.z;
   }
   for (const [id, v] of creepVisuals) {
-    if (!liveCreeps.has(id)) { scene.remove(v.root); creepVisuals.delete(id); }
+    if (!liveCreeps.has(id)) { scene.remove(v.root); v.hpBar.dispose(); creepVisuals.delete(id); }
   }
 
   // Sync structures
@@ -324,12 +317,11 @@ function handleSnapshot(snap: Snapshot) {
       structureVisuals.set(s.id, v);
       scene.add(v.root);
     }
-    v.hpFill.scale.x = Math.max(0.001, s.hp / s.maxHp);
-    v.hpFill.position.x = -(1 - s.hp / s.maxHp) * (v.kind === 'core' ? 1.2 : 1.0);
+    v.hpBar.set(s.hp / s.maxHp);
     v.root.visible = s.alive;
   }
   for (const [id, v] of structureVisuals) {
-    if (!liveStructures.has(id)) { scene.remove(v.root); structureVisuals.delete(id); }
+    if (!liveStructures.has(id)) { scene.remove(v.root); v.hpBar.dispose(); structureVisuals.delete(id); }
   }
 
   ui.renderHud(snap);
@@ -397,14 +389,11 @@ function frame() {
       v.root.position.x += (tx - v.root.position.x) * lerpFactor;
       v.root.position.z += (tz - v.root.position.z) * lerpFactor;
     }
-    if (v.hpBar) v.hpBar.lookAt(camera.position);
   }
   for (const v of creepVisuals.values()) {
     v.root.position.x += ((v.root.userData.tx as number) - v.root.position.x) * lerpFactor;
     v.root.position.z += ((v.root.userData.tz as number) - v.root.position.z) * lerpFactor;
-    v.hpFill.lookAt(camera.position);
   }
-  for (const v of structureVisuals.values()) v.hpFill.lookAt(camera.position);
 
   // Smooth follow: the camera sits at a fixed offset from the local player and looks at them
   const followAlpha = 1 - Math.exp(-CAMERA_FOLLOW_SPEED * dt);
