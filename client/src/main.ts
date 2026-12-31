@@ -23,9 +23,12 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1520);
 scene.fog = new THREE.Fog(0x0d1520, 45, 90);
 
-const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.5, 150);
-camera.position.set(0, 32, 22);
-camera.lookAt(0, 0, 0);
+const CAMERA_OFFSET = new THREE.Vector3(0, 14, 11);
+const CAMERA_FOLLOW_SPEED = 6;
+const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.5, 150);
+const cameraFocus = new THREE.Vector3(-26, 0, 0);
+camera.position.copy(cameraFocus).add(CAMERA_OFFSET);
+camera.lookAt(cameraFocus);
 
 scene.add(new THREE.HemisphereLight(0x8db4e0, 0x1a2230, 0.85));
 const sun = new THREE.DirectionalLight(0xfff0d8, 1.15);
@@ -403,13 +406,12 @@ function frame() {
   }
   for (const v of structureVisuals.values()) v.hpFill.lookAt(camera.position);
 
-  // Camera follows local hero with fixed angled top-down framing
-  const camTargetX = local?.alive ? predX * 0.55 : 0;
-  const camTargetZ = local?.alive ? predZ * 0.3 : 0;
-  camera.position.x += (camTargetX - camera.position.x) * (1 - Math.exp(-5 * dt));
-  camera.position.y = 30;
-  camera.position.z += (camTargetZ + 20 - camera.position.z) * (1 - Math.exp(-5 * dt));
-  camera.lookAt(camera.position.x, 0, camera.position.z - 18);
+  // Smooth follow: the camera sits at a fixed offset from the local player and looks at them
+  const followAlpha = 1 - Math.exp(-CAMERA_FOLLOW_SPEED * dt);
+  cameraFocus.x += (predX - cameraFocus.x) * followAlpha;
+  cameraFocus.z += (predZ - cameraFocus.z) * followAlpha;
+  camera.position.copy(cameraFocus).add(CAMERA_OFFSET);
+  camera.lookAt(cameraFocus);
 
   vfx.update();
   renderer.render(scene, camera);
