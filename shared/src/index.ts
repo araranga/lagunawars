@@ -160,6 +160,21 @@ export interface EffectEvent {
   time: number;
 }
 
+export interface Snapshot {
+  time: number;
+  phase: 'lobby' | 'playing' | 'ended';
+  winner: Team | null;
+  wave: number;
+  nextWaveIn: number;
+  tickDt: number;
+  heroes: HeroState[];
+  creeps: CreepState[];
+  structures: StructureState[];
+  projectiles: ProjectileState[];
+  zones: ZoneState[];
+  effects: EffectEvent[];
+}
+
 export interface GameConfig {
   game: typeof game;
   weapons: typeof weapons;

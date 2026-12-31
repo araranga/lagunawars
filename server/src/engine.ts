@@ -1,7 +1,7 @@
 import {
   CONFIG, getCreep, getPassive, getSkill, getWeapon,
   type CreepState, type EffectEvent, type HeroState, type Loadout,
-  type PlayerInput, type ProjectileState, type StructureState, type Team, type Vec2, type ZoneState,
+  type PlayerInput, type ProjectileState, type Snapshot, type StructureState, type Team, type Vec2, type ZoneState,
 } from '@lagunawars/shared';
 import {
   applyHitPackage, categoryColor, executeSkill, registerSkillDefs,
@@ -38,21 +38,6 @@ interface HeroRuntime extends HeroState {
   damageTakenBuffPct: number;
   damageTakenBuffUntil: number;
   pendingRespawnTeam?: Team;
-}
-
-export interface Snapshot {
-  time: number;
-  phase: 'lobby' | 'playing' | 'ended';
-  winner: Team | null;
-  wave: number;
-  nextWaveIn: number;
-  tickDt: number;
-  heroes: HeroState[];
-  creeps: CreepState[];
-  structures: StructureState[];
-  projectiles: ProjectileState[];
-  zones: ZoneState[];
-  effects: EffectEvent[];
 }
 
 export function blankInput(): PlayerInput {

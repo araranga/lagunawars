@@ -1,0 +1,422 @@
+import * as THREE from 'three';
+import { Client, type Room } from 'colyseus.js';
+import {
+  CONFIG, getSkill, getWeapon,
+  type HeroState, type Loadout, type PlayerInput, type Snapshot, type Team,
+} from '@lagunawars/shared';
+import {
+  animateWeaponVisual, createCreepVisual, createHeroVisual, createStructureVisual,
+  type CreepVisual, type HeroVisual, type StructureVisual,
+} from './models';
+import { VfxManager } from './vfx';
+import { sound } from './sound';
+import { Ui } from './ui';
+
+const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1520);
+scene.fog = new THREE.Fog(0x0d1520, 45, 90);
+
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.5, 150);
+camera.position.set(0, 32, 22);
+camera.lookAt(0, 0, 0);
+
+scene.add(new THREE.HemisphereLight(0x8db4e0, 0x1a2230, 0.85));
+const sun = new THREE.DirectionalLight(0xfff0d8, 1.15);
+sun.position.set(18, 38, 16);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -45;
+sun.shadow.camera.right = 45;
+sun.shadow.camera.top = 30;
+sun.shadow.camera.bottom = -30;
+scene.add(sun);
+
+// Arena: grass field, stone single lane, borders, base pads
+const { game } = CONFIG;
+const laneLen = game.lane.length + 12;
+const laneWidth = game.lane.width;
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(laneLen + 30, laneWidth + 30),
+  new THREE.MeshStandardMaterial({ color: 0x1c3329, roughness: 1 }),
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const lane = new THREE.Mesh(
+  new THREE.PlaneGeometry(laneLen, laneWidth),
+  new THREE.MeshStandardMaterial({ color: 0x555b62, roughness: 0.95 }),
+);
+lane.rotation.x = -Math.PI / 2;
+lane.position.y = 0.01;
+lane.receiveShadow = true;
+scene.add(lane);
+
+// Lane border trim & center line
+for (const z of [-laneWidth / 2, laneWidth / 2]) {
+  const wall = new THREE.Mesh(
+    new THREE.BoxGeometry(laneLen, 0.6, 0.5),
+    new THREE.MeshStandardMaterial({ color: 0x38424d, roughness: 0.9 }),
+  );
+  wall.position.set(0, 0.3, z);
+  wall.castShadow = true;
+  scene.add(wall);
+}
+const centerLine = new THREE.Mesh(
+  new THREE.PlaneGeometry(laneLen, 0.12),
+  new THREE.MeshBasicMaterial({ color: 0x8a929c, transparent: true, opacity: 0.35 }),
+);
+centerLine.rotation.x = -Math.PI / 2;
+centerLine.position.y = 0.02;
+scene.add(centerLine);
+
+for (const [x, color] of [[-30, 0x2a5bb5], [30, 0xb52a2a]] as const) {
+  const pad = new THREE.Mesh(
+    new THREE.CircleGeometry(5.2, 24),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28 }),
+  );
+  pad.rotation.x = -Math.PI / 2;
+  pad.position.set(x, 0.025, 0);
+  scene.add(pad);
+}
+
+const vfx = new VfxManager(scene);
+
+// Connection
+const serverUrl = new URLSearchParams(location.search).get('server') ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname}:2567`;
+const client = new Client(serverUrl);
+let room: Room | null = null;
+let localId = '';
+let localTeam: Team = 'blue';
+let localLoadout: Loadout = {
+  weaponId: 'sword',
+  activeSkillIds: [1, 31, 11],
+  passiveIds: [1, 2],
+  stats: { STR: 16, AGI: 8, INT: 6 },
+};
+let localName = '';
+let currentSnapshot: Snapshot | null = null;
+
+const ui = new Ui({
+  onStart: () => room?.send('start'),
+  onRematch: () => room?.send('rematch'),
+  onLoadoutChange: (loadout, team, name) => {
+    localLoadout = loadout;
+    localTeam = team;
+    localName = name;
+    room?.send('set_loadout', loadout);
+  },
+});
+
+// Entity visuals
+const heroVisuals = new Map<string, HeroVisual>();
+const creepVisuals = new Map<string, CreepVisual>();
+const structureVisuals = new Map<string, StructureVisual>();
+
+// Input state
+const keys = new Set<string>();
+let mouseX = 0, mouseY = 0;
+let aimX = 0, aimZ = 0;
+let attacking = false;
+let seq = 0;
+const skillPressUntil = [0, 0, 0];
+const raycaster = new THREE.Raycaster();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const mouseNdc = new THREE.Vector2();
+const aimPoint = new THREE.Vector3();
+
+// Local movement prediction
+let predX = localTeam === 'blue' ? -26 : 26;
+let predZ = 0;
+let lastServerAt = performance.now() / 1000;
+
+window.addEventListener('keydown', e => {
+  sound.unlock();
+  const k = e.key.toLowerCase();
+  keys.add(k);
+  if (k === 'q' || k === 'e' || k === 'r') {
+    const idx = { q: 0, e: 1, r: 2 }[k];
+    skillPressUntil[idx] = performance.now() + 90;
+  }
+  if (k === 'm') {
+    sound.enabled = !sound.enabled;
+    ui.toast(`Sound ${sound.enabled ? 'ON' : 'OFF'}`);
+  }
+});
+window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur', () => { keys.clear(); attacking = false; });
+window.addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY; });
+canvas.addEventListener('mousedown', e => {
+  sound.unlock();
+  if (e.button === 0) attacking = true;
+});
+window.addEventListener('mouseup', e => { if (e.button === 0) attacking = false; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+function readAim() {
+  mouseNdc.set((mouseX / window.innerWidth) * 2 - 1, -(mouseY / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(mouseNdc, camera);
+  if (raycaster.ray.intersectPlane(groundPlane, aimPoint)) {
+    aimX = aimPoint.x;
+    aimZ = aimPoint.z;
+  }
+}
+
+function readMove(): { x: number; z: number } {
+  let x = 0, z = 0;
+  if (keys.has('w') || keys.has('arrowup')) z -= 1;
+  if (keys.has('s') || keys.has('arrowdown')) z += 1;
+  if (keys.has('a') || keys.has('arrowleft')) x -= 1;
+  if (keys.has('d') || keys.has('arrowright')) x += 1;
+  const len = Math.hypot(x, z);
+  return len > 1 ? { x: x / len, z: z / len } : { x, z };
+}
+
+function calcLocalSpeed(loadout: Loadout): number {
+  const { STR, AGI } = loadout.stats;
+  let speed = game.hero.moveSpeed * (1 + (AGI * game.hero.agiMoveSpeedPctPerPoint) / 100);
+  if (loadout.passiveIds.includes(4)) speed *= 1.08;
+  void STR;
+  return speed;
+}
+
+async function connect() {
+  try {
+    room = await client.joinOrCreate('arena', {
+      name: localName,
+      team: localTeam,
+      loadout: localLoadout,
+    });
+    localId = room.sessionId;
+    room.onMessage('welcome', (msg: any) => {
+      localId = msg.id;
+      localTeam = msg.team;
+      localLoadout = msg.loadout;
+      ui.setLocal(localId, localTeam, localLoadout, localName);
+      ui.showLoadout();
+      ui.toast('Bots will fill empty slots — pick a loadout and Start');
+    });
+    room.onMessage('error', (msg: any) => {
+      ui.showLoadout(msg.message ?? 'Server rejected loadout');
+    });
+    room.onMessage('loadout_ok', (msg: any) => {
+      localLoadout = msg.loadout;
+    });
+    room.onMessage('match_start', () => {
+      ui.hideOverlay();
+      ui.toast('Match started!');
+    });
+    room.onMessage('state', (snap: Snapshot) => {
+      currentSnapshot = snap;
+      handleSnapshot(snap);
+    });
+  } catch (err) {
+    console.error('Connection failed', err);
+    ui.showLoadout('Cannot reach game server on port 2567. Start it with `npm run dev:server`.');
+  }
+}
+
+function handleSnapshot(snap: Snapshot) {
+  // Effects & sounds (dedup by id on both client and engine)
+  for (const e of snap.effects) {
+    vfx.playEffect(e);
+    const local = snap.heroes.find(h => h.id === localId);
+    const near = local ? Math.hypot(e.x - local.x, e.z - local.z) < 16 : false;
+    if (!near) continue;
+    switch (e.kind) {
+      case 'slash': {
+        const h = snap.heroes.find(hh => Math.hypot(hh.x - e.x, hh.z - e.z) < 1.2);
+        if (h) sound.attack(h.loadout.weaponId);
+        break;
+      }
+      case 'hit': sound.hit(e.text === 'CRIT'); break;
+      case 'heal': sound.heal(); break;
+      case 'death': sound.death(); break;
+      case 'burst':
+        if (e.text?.includes('WAVE')) sound.wave();
+        break;
+      case 'skill': {
+        const h = snap.heroes.find(hh => Math.hypot(hh.x - e.x, hh.z - e.z) < 1.2 && hh.loadout.activeSkillIds.some(id => getSkill(id)?.name === e.text));
+        if (h) {
+          const sid = h.loadout.activeSkillIds.find(id => getSkill(id)?.name === e.text);
+          const def = sid ? getSkill(sid) : undefined;
+          if (def) sound.skill(def.category, def.id);
+        }
+        break;
+      }
+    }
+  }
+  vfx.sync(snap.projectiles, snap.zones);
+
+  // Sync hero visuals
+  const liveHeroes = new Set<string>();
+  for (const h of snap.heroes) {
+    liveHeroes.add(h.id);
+    let v = heroVisuals.get(h.id);
+    if (!v) {
+      v = createHeroVisual(h);
+      heroVisuals.set(h.id, v);
+      scene.add(v.root);
+    }
+    v.hpFill.scale.x = Math.max(0.001, h.hp / h.maxHp);
+    v.hpFill.position.x = -(1 - h.hp / h.maxHp) * 0.58;
+    v.shieldFill.visible = h.shield > 0;
+    if (h.shield > 0) {
+      v.shieldFill.scale.x = Math.min(1, h.shield / h.maxHp);
+      v.shieldFill.position.x = -(1 - Math.min(1, h.shield / h.maxHp)) * 0.58;
+    }
+    v.root.visible = h.alive;
+    v.root.userData.tx = h.x;
+    v.root.userData.tz = h.z;
+    v.root.userData.hero = h;
+    if (h.id === localId) {
+      predX = h.x;
+      predZ = h.z;
+      lastServerAt = performance.now() / 1000;
+    }
+  }
+  for (const [id, v] of heroVisuals) {
+    if (!liveHeroes.has(id)) { scene.remove(v.root); heroVisuals.delete(id); }
+  }
+
+  // Sync creep visuals
+  const liveCreeps = new Set<string>();
+  for (const c of snap.creeps) {
+    liveCreeps.add(c.id);
+    let v = creepVisuals.get(c.id);
+    if (!v) {
+      v = createCreepVisual(c);
+      creepVisuals.set(c.id, v);
+      scene.add(v.root);
+    }
+    v.hpFill.scale.x = Math.max(0.001, c.hp / c.maxHp);
+    v.hpFill.position.x = -(1 - c.hp / c.maxHp) * 0.5;
+    v.root.visible = c.alive;
+    v.root.userData.tx = c.x;
+    v.root.userData.tz = c.z;
+  }
+  for (const [id, v] of creepVisuals) {
+    if (!liveCreeps.has(id)) { scene.remove(v.root); creepVisuals.delete(id); }
+  }
+
+  // Sync structures
+  const liveStructures = new Set<string>();
+  for (const s of snap.structures) {
+    liveStructures.add(s.id);
+    let v = structureVisuals.get(s.id);
+    if (!v) {
+      v = createStructureVisual(s);
+      structureVisuals.set(s.id, v);
+      scene.add(v.root);
+    }
+    v.hpFill.scale.x = Math.max(0.001, s.hp / s.maxHp);
+    v.hpFill.position.x = -(1 - s.hp / s.maxHp) * (v.kind === 'core' ? 1.2 : 1.0);
+    v.root.visible = s.alive;
+  }
+  for (const [id, v] of structureVisuals) {
+    if (!liveStructures.has(id)) { scene.remove(v.root); structureVisuals.delete(id); }
+  }
+
+  ui.renderHud(snap);
+}
+
+// Send input at server tick rate
+let lastInputSend = 0;
+function sendInput(nowMs: number) {
+  if (!room || !currentSnapshot || currentSnapshot.phase !== 'playing') return;
+  if (nowMs - lastInputSend < 1000 / CONFIG.game.match.tickRate) return;
+  lastInputSend = nowMs;
+  const move = readMove();
+  seq++;
+  const input: PlayerInput = {
+    seq,
+    moveX: move.x,
+    moveZ: move.z,
+    aimX,
+    aimZ,
+    attack: attacking,
+    skills: [
+      nowMs < skillPressUntil[0],
+      nowMs < skillPressUntil[1],
+      nowMs < skillPressUntil[2],
+    ],
+  };
+  room.send('input', input);
+}
+
+let prev = performance.now() / 1000;
+function frame() {
+  requestAnimationFrame(frame);
+  const now = performance.now() / 1000;
+  const dt = Math.min(0.05, now - prev);
+  prev = now;
+  readAim();
+  sendInput(now * 1000);
+
+  // Local movement prediction
+  const local = currentSnapshot?.heroes.find(h => h.id === localId);
+  if (local && local.alive && currentSnapshot?.phase === 'playing') {
+    const move = readMove();
+    const speed = calcLocalSpeed(local.loadout);
+    predX = Math.max(-33, Math.min(33, predX + move.x * speed * dt));
+    predZ = Math.max(-7, Math.min(7, predZ + move.z * speed * dt));
+    // Correct drift from server
+    const corr = 1 - Math.exp(-12 * dt);
+    predX += (local.x - predX) * corr;
+    predZ += (local.z - predZ) * corr;
+  }
+
+  // Interpolate remote entities, rotate hero toward aim
+  const lerpFactor = 1 - Math.exp(-14 * dt);
+  for (const [id, v] of heroVisuals) {
+    const h = v.root.userData.hero as HeroState | undefined;
+    if (h?.alive) {
+      v.body.rotation.y = Math.atan2(h.aimX, h.aimZ);
+      animateWeaponVisual(v, h, currentSnapshot?.time ?? now);
+    }
+    const tx = v.root.userData.tx as number;
+    const tz = v.root.userData.tz as number;
+    if (id === localId && local?.alive) {
+      v.root.position.set(predX, 0, predZ);
+    } else {
+      v.root.position.x += (tx - v.root.position.x) * lerpFactor;
+      v.root.position.z += (tz - v.root.position.z) * lerpFactor;
+    }
+    if (v.hpBar) v.hpBar.lookAt(camera.position);
+  }
+  for (const v of creepVisuals.values()) {
+    v.root.position.x += ((v.root.userData.tx as number) - v.root.position.x) * lerpFactor;
+    v.root.position.z += ((v.root.userData.tz as number) - v.root.position.z) * lerpFactor;
+    v.hpFill.lookAt(camera.position);
+  }
+  for (const v of structureVisuals.values()) v.hpFill.lookAt(camera.position);
+
+  // Camera follows local hero with fixed angled top-down framing
+  const camTargetX = local?.alive ? predX * 0.55 : 0;
+  const camTargetZ = local?.alive ? predZ * 0.3 : 0;
+  camera.position.x += (camTargetX - camera.position.x) * (1 - Math.exp(-5 * dt));
+  camera.position.y = 30;
+  camera.position.z += (camTargetZ + 20 - camera.position.z) * (1 - Math.exp(-5 * dt));
+  camera.lookAt(camera.position.x, 0, camera.position.z - 18);
+
+  vfx.update();
+  renderer.render(scene, camera);
+  void lastServerAt;
+  void getWeapon;
+}
+
+ui.showLoadout();
+void connect();
+frame();
