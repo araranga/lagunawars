@@ -6,11 +6,13 @@ import {
   type HeroState, type Loadout, type PlayerInput, type Snapshot, type Team,
 } from '@lagunawars/shared';
 import {
-  animateWeaponVisual, createCreepVisual, createHeroVisual, createStructureVisual,
+  animateWeaponVisual, applyFlash, createCreepVisual, createStructureVisual,
   type CreepVisual, type HeroVisual, type StructureVisual,
 } from './models';
 import { VfxManager } from './vfx';
 import { buildArenaMap } from './map';
+import { createHeroRig, loadHeroTemplate, updateHeroRig } from './heroModel';
+import { statusFor } from './status';
 import { sound } from './sound';
 import { Ui } from './ui';
 
@@ -97,6 +99,25 @@ const ui = new Ui({
 const heroVisuals = new Map<string, HeroVisual>();
 const creepVisuals = new Map<string, CreepVisual>();
 const structureVisuals = new Map<string, StructureVisual>();
+const lastHp = new Map<string, number>();
+
+/** Detects HP drops between snapshots and triggers hit flash, sparks and an optional damage number. */
+function reportDamage(root: THREE.Object3D, id: string, hp: number, x: number, y: number, z: number, numberColor: number | null) {
+  const prev = lastHp.get(id);
+  lastHp.set(id, hp);
+  if (prev === undefined || hp >= prev - 0.5) return;
+  root.userData.flash = 1;
+  vfx.hitSpark(x, z, 0xffd58a);
+  if (numberColor !== null) vfx.damageNumber(x, y, z, prev - hp, numberColor);
+}
+
+function decayFlash(root: THREE.Object3D, dt: number) {
+  const f = (root.userData.flash as number | undefined) ?? 0;
+  if (f <= 0) return;
+  const next = Math.max(0, f - dt * 6);
+  root.userData.flash = next;
+  applyFlash(root, next);
+}
 
 // Input state
 const keys = new Set<string>();
@@ -236,7 +257,7 @@ function handleSnapshot(snap: Snapshot) {
       }
     }
   }
-  vfx.sync(snap.projectiles, snap.zones);
+  vfx.sync(snap.projectiles, snap.zones, snap.time);
 
   // Sync hero visuals
   const liveHeroes = new Set<string>();
@@ -244,12 +265,13 @@ function handleSnapshot(snap: Snapshot) {
     liveHeroes.add(h.id);
     let v = heroVisuals.get(h.id);
     if (!v) {
-      v = createHeroVisual(h);
+      v = createHeroRig(h);
       heroVisuals.set(h.id, v);
       scene.add(v.root);
     }
     v.hpBar.set(h.hp / h.maxHp, h.shield / h.maxHp);
     v.root.visible = h.alive;
+    reportDamage(v.root, h.id, h.hp, h.x, 2.4, h.z, h.id === localId ? 0xff6b6b : 0xffffff);
     v.root.userData.tx = h.x;
     v.root.userData.tz = h.z;
     v.root.userData.hero = h;
@@ -260,7 +282,7 @@ function handleSnapshot(snap: Snapshot) {
     }
   }
   for (const [id, v] of heroVisuals) {
-    if (!liveHeroes.has(id)) { scene.remove(v.root); v.hpBar.dispose(); heroVisuals.delete(id); }
+    if (!liveHeroes.has(id)) { scene.remove(v.root); v.hpBar.dispose(); vfx.removeTrail(id); heroVisuals.delete(id); }
   }
 
   // Sync creep visuals
@@ -275,6 +297,7 @@ function handleSnapshot(snap: Snapshot) {
     }
     v.hpBar.set(c.hp / c.maxHp);
     v.root.visible = c.alive;
+    reportDamage(v.root, c.id, c.hp, c.x, 1.9, c.z, null);
     v.root.userData.tx = c.x;
     v.root.userData.tz = c.z;
   }
@@ -294,6 +317,7 @@ function handleSnapshot(snap: Snapshot) {
     }
     v.hpBar.set(s.hp / s.maxHp);
     v.root.visible = s.alive;
+    reportDamage(v.root, s.id, s.hp, s.x, s.kind === 'core' ? 6.2 : 5.2, s.z, 0xffffff);
   }
   for (const [id, v] of structureVisuals) {
     if (!liveStructures.has(id)) { scene.remove(v.root); v.hpBar.dispose(); structureVisuals.delete(id); }
@@ -350,12 +374,9 @@ function frame() {
 
   // Interpolate remote entities, rotate hero toward aim
   const lerpFactor = 1 - Math.exp(-14 * dt);
+  const simNow = currentSnapshot?.time ?? now;
   for (const [id, v] of heroVisuals) {
     const h = v.root.userData.hero as HeroState | undefined;
-    if (h?.alive) {
-      v.body.rotation.y = Math.atan2(h.aimX, h.aimZ);
-      animateWeaponVisual(v, h, currentSnapshot?.time ?? now);
-    }
     const tx = v.root.userData.tx as number;
     const tz = v.root.userData.tz as number;
     if (id === localId && local?.alive) {
@@ -364,7 +385,16 @@ function frame() {
       v.root.position.x += (tx - v.root.position.x) * lerpFactor;
       v.root.position.z += (tz - v.root.position.z) * lerpFactor;
     }
+    if (h) {
+      if (h.alive) animateWeaponVisual(v, h, simNow, Math.atan2(h.aimX, h.aimZ));
+      updateHeroRig(v, dt, h, simNow);
+      vfx.updateTrail(id, v.weapon, h.loadout.weaponId, h.alive && v.swingAt >= 0);
+      statusFor(v.root).update(simNow, h, performance.now() / 1000, v.body);
+    }
+    decayFlash(v.root, dt);
   }
+  for (const v of creepVisuals.values()) decayFlash(v.root, dt);
+  for (const v of structureVisuals.values()) decayFlash(v.root, dt);
   for (const v of creepVisuals.values()) {
     v.root.position.x += ((v.root.userData.tx as number) - v.root.position.x) * lerpFactor;
     v.root.position.z += ((v.root.userData.tz as number) - v.root.position.z) * lerpFactor;
@@ -379,12 +409,14 @@ function frame() {
   sun.target.position.copy(cameraFocus);
   sun.position.copy(cameraFocus).add(SUN_OFFSET);
 
-  vfx.update();
+  vfx.update(dt);
   renderer.render(scene, camera);
   void lastServerAt;
   void getWeapon;
 }
 
 ui.showLoadout();
-void connect();
 frame();
+loadHeroTemplate('/models/hero.glb')
+  .catch(err => console.warn('hero.glb failed to load; using procedural warrior: ' + String((err as Error)?.message ?? err)))
+  .finally(() => void connect());

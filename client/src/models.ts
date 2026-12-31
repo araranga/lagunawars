@@ -39,7 +39,7 @@ function sphere(r: number, material: THREE.Material, x = 0, y = 0, z = 0) {
   return m;
 }
 
-function makeLabel(text: string, color: string): THREE.Sprite {
+export function makeLabel(text: string, color: string): THREE.Sprite {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 64;
@@ -66,9 +66,17 @@ export interface HeroVisual {
   ring: THREE.Mesh;
   hpBar: HpBar;
   weaponId: string;
+  weaponBase: THREE.Vector3;
   swingAt: number;
   lastAttackSwingAt: number;
+  lastSwingAt: number;
+  attackUntil: number;
+  prevX: number;
+  prevZ: number;
   bobPhase: number;
+  mixer?: THREE.AnimationMixer;
+  actions?: { idle?: THREE.AnimationAction; run?: THREE.AnimationAction; attack?: THREE.AnimationAction };
+  currentAction?: THREE.AnimationAction;
 }
 
 /** Armored warrior: broad shoulders, large hands, open-faced helmet with short crest, team cape/tabard. */
@@ -139,8 +147,9 @@ export function createHeroVisual(hero: HeroState): HeroVisual {
 
   return {
     root, body, weaponMount, weapon, ring, hpBar,
-    weaponId: hero.loadout.weaponId, swingAt: 0,
-    lastAttackSwingAt: -10, bobPhase: Math.random() * 6,
+    weaponId: hero.loadout.weaponId, weaponBase: new THREE.Vector3(0.55, 0.78, 0.2), swingAt: 0,
+    lastAttackSwingAt: -10, lastSwingAt: hero.attackSwingAt, attackUntil: 0,
+    prevX: hero.x, prevZ: hero.z, bobPhase: Math.random() * 6,
   };
 }
 
@@ -253,8 +262,8 @@ export function buildWeapon(id: string, teamColorValue: number): THREE.Group {
   return g;
 }
 
-/** Weapon-specific attack motion driven by server attackSwingAt. */
-export function animateWeaponVisual(v: HeroVisual, hero: HeroState, now: number) {
+/** Weapon-specific attack motion driven by server attackSwingAt. aimYaw turns the hero toward its aim. */
+export function animateWeaponVisual(v: HeroVisual, hero: HeroState, now: number, aimYaw: number) {
   if (v.weaponId !== hero.loadout.weaponId) {
     v.weaponMount.remove(v.weapon);
     v.weapon = buildWeapon(hero.loadout.weaponId, teamColor(hero.team));
@@ -266,57 +275,72 @@ export function animateWeaponVisual(v: HeroVisual, hero: HeroState, now: number)
   const p = elapsed >= 0 && elapsed < swingDur ? elapsed / swingDur : -1;
   const s = p >= 0 ? Math.sin(p * Math.PI) : 0;
   const alt = hero.comboStep % 2 === 0 ? 1 : -1;
+  const base = v.weaponBase;
 
   v.weaponMount.rotation.set(0, 0, 0);
-  v.weaponMount.position.set(0.55, 0.78, 0.2);
-  v.body.rotation.y = 0;
+  v.weaponMount.position.copy(base);
+  v.body.rotation.y = aimYaw;
 
   switch (v.weaponId) {
     case 'sword':
       v.weaponMount.rotation.x = -0.3 - s * 1.5;
       v.weaponMount.rotation.z = alt * s * 1.1;
-      v.body.rotation.y = alt * s * 0.35;
+      v.body.rotation.y = aimYaw + alt * s * 0.35;
       break;
     case 'greatsword':
       v.weaponMount.rotation.x = -0.2 - s * 1.9;
       v.weaponMount.rotation.y = s * 2.4 - 1.2;
-      v.body.rotation.y = s * 1.1 - 0.4;
+      v.body.rotation.y = aimYaw + s * 1.1 - 0.4;
       break;
     case 'war_hammer':
       v.weaponMount.rotation.x = -1.2 + s * 2.3;
-      v.weaponMount.position.y = 0.78 + s * 0.4;
+      v.weaponMount.position.y = base.y + s * 0.4;
       break;
     case 'dual_axes':
       v.weaponMount.rotation.x = -0.4 - s * 1.4;
       v.weaponMount.rotation.z = s * 1.2 * alt;
       break;
     case 'sword_shield':
-      v.weaponMount.position.z = 0.2 + s * 0.85;
+      v.weaponMount.position.z = base.z + s * 0.85;
       v.weaponMount.rotation.x = -0.1 - s * 0.25;
       break;
     case 'daggers':
-      v.weaponMount.position.z = 0.2 + s * 0.7;
+      v.weaponMount.position.z = base.z + s * 0.7;
       v.weaponMount.rotation.z = s * 0.7 * alt;
       break;
     case 'spear':
-      v.weaponMount.position.z = 0.2 + s * 1.1;
+      v.weaponMount.position.z = base.z + s * 1.1;
       v.weaponMount.rotation.x = -Math.PI / 2 + 0.1;
       break;
     case 'bow':
       v.weaponMount.rotation.x = -0.1 - s * 0.2;
-      v.weaponMount.position.z = 0.2 - s * 0.25;
+      v.weaponMount.position.z = base.z - s * 0.25;
       break;
     case 'crossbow':
       v.weaponMount.rotation.x = -Math.PI / 2 + s * 0.15;
-      v.weaponMount.position.z = 0.2 - s * 0.15;
+      v.weaponMount.position.z = base.z - s * 0.15;
       break;
     case 'staff':
       v.weaponMount.rotation.x = -0.2 - s * 0.5;
-      v.weaponMount.position.y = 0.78 + s * 0.25;
+      v.weaponMount.position.y = base.y + s * 0.25;
       break;
   }
   v.swingAt = p;
-  void v.lastAttackSwingAt;
+}
+
+/** Brightens a unit's materials on hit. amount 0..1, eased back to 0 by the caller. */
+export function applyFlash(root: THREE.Object3D, amount: number) {
+  root.traverse(o => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      const std = m as THREE.MeshStandardMaterial;
+      if (!std.emissive) continue;
+      if (!std.userData.baseEmissive) std.userData.baseEmissive = std.emissive.clone();
+      std.emissive.copy(std.userData.baseEmissive as THREE.Color).addScalar(amount * 0.8);
+    }
+  });
 }
 
 export interface CreepVisual { root: THREE.Group; hpBar: HpBar; creepType: CreepState['creepType']; }

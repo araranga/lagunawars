@@ -44,6 +44,12 @@ npm run dev
 | `passives.json` | numeric magnitudes for Second Wind, Momentum, Last Stand, Giant Slayer, Burning Touch, Frostbite, Guardian Aura, Creep Hunter, Revenge, etc. |
 | `creeps.json` | creep move speeds (3.4 / 3.0 / 2.2), radii (0.45 / 0.45 / 0.9), attack ranges |
 
+## Assets and licenses
+
+- `client/public/models/hero.glb` — Animated Knight "Knight Character" by Quaternius, CC0 (via models.codelove.in). Replace with your own rig if needed: the loader uses the `Palm.R` (or `RightHand`) bone for the weapon, `Idle_swordRight` / `Run_swordRight` / `Run_swordAttack` clips, and a `TeamColor` material if present (otherwise a team cape and tabard are added).
+- `client/public/hdri/sky.hdr` — Poly Haven "Kloppenheim 02 (Pure Sky)", CC0.
+- Everything else (map textures, rocks, trees, weapons, effects, sounds) is procedural in code.
+
 ## Commands
 
 ```bash
