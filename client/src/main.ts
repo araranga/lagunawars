@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { Client, type Room } from 'colyseus.js';
 import {
   CONFIG, getSkill, getWeapon,
@@ -18,10 +19,20 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1520);
 scene.fog = new THREE.Fog(0x0d1520, 45, 90);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+new RGBELoader().load('/hdri/sky.hdr', hdr => {
+  scene.environment = pmrem.fromEquirectangular(hdr).texture;
+  scene.environmentIntensity = 0.7;
+  hdr.dispose();
+  pmrem.dispose();
+});
 
 const CAMERA_OFFSET = new THREE.Vector3(0, 14, 11);
 const CAMERA_FOLLOW_SPEED = 6;
@@ -30,16 +41,19 @@ const cameraFocus = new THREE.Vector3(-26, 0, 0);
 camera.position.copy(cameraFocus).add(CAMERA_OFFSET);
 camera.lookAt(cameraFocus);
 
-scene.add(new THREE.HemisphereLight(0x8db4e0, 0x1a2230, 0.85));
-const sun = new THREE.DirectionalLight(0xfff0d8, 1.15);
-sun.position.set(18, 38, 16);
+scene.add(new THREE.HemisphereLight(0x8db4e0, 0x1a2230, 0.25));
+const SUN_OFFSET = new THREE.Vector3(18, 38, 16);
+const sun = new THREE.DirectionalLight(0xffd9a6, 2.2);
+sun.position.copy(SUN_OFFSET);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left = -45;
-sun.shadow.camera.right = 45;
-sun.shadow.camera.top = 30;
-sun.shadow.camera.bottom = -30;
-scene.add(sun);
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.03;
+sun.shadow.camera.left = -22;
+sun.shadow.camera.right = 22;
+sun.shadow.camera.top = 22;
+sun.shadow.camera.bottom = -22;
+scene.add(sun, sun.target);
 
 // Arena: grass field, stone single lane, borders, base pads
 const { game } = CONFIG;
@@ -401,6 +415,8 @@ function frame() {
   cameraFocus.z += (predZ - cameraFocus.z) * followAlpha;
   camera.position.copy(cameraFocus).add(CAMERA_OFFSET);
   camera.lookAt(cameraFocus);
+  sun.target.position.copy(cameraFocus);
+  sun.position.copy(cameraFocus).add(SUN_OFFSET);
 
   vfx.update();
   renderer.render(scene, camera);
