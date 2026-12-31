@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-- **Game:** http://localhost:5173
+- **Game:** http://localhost:5180
 - **Server:** `ws://localhost:2567` (Colyseus monitor: http://localhost:2567/colyseus)
 - Open the link in one browser: **9 AI bots automatically fill the empty slots** so you can test solo immediately. Open a second tab/window to join as a second human player.
 - Pick a loadout (1 weapon, 3 active skills costing ≤ 9, 2 passives, 30 stat points across STR/AGI/INT 5–20) and press **Start Match**.
