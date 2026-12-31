@@ -1,0 +1,22 @@
+[
+  { "id": 1, "name": "Bloodthirst", "effect": "Heal 8% of damage dealt", "lifestealPct": 8 },
+  { "id": 2, "name": "Thick Skin", "effect": "Take 10% less damage", "damageReductionPct": 10 },
+  { "id": 3, "name": "Vitality", "effect": "+15% max HP", "maxHpPct": 15 },
+  { "id": 4, "name": "Swiftness", "effect": "+8% move speed", "moveSpeedPct": 8 },
+  { "id": 5, "name": "Quick Hands", "effect": "+12% attack speed", "attackSpeedPct": 12 },
+  { "id": 6, "name": "Arcane Mind", "effect": "-10% cooldowns", "cooldownReductionPct": 10 },
+  { "id": 7, "name": "Executioner", "effect": "+15% damage below 30% enemy HP", "bonusDamagePct": 15, "enemyHpThresholdPct": 30 },
+  { "id": 8, "name": "Critical Eye", "effect": "15% chance for 1.5x damage", "critChancePct": 15, "critMultiplier": 1.5 },
+  { "id": 9, "name": "Second Wind", "effect": "Regenerate out of combat", "outOfCombatRegenPctPerSec": 3, "outOfCombatDelay": 5 },
+  { "id": 10, "name": "Thorns", "effect": "Reflect 15% melee damage", "thornsPct": 15 },
+  { "id": 11, "name": "Momentum", "effect": "Speed boost on kill or assist", "speedBuffPct": 20, "speedBuffDuration": 4 },
+  { "id": 12, "name": "Last Stand", "effect": "Shield at low HP, once per life", "shieldPctMaxHp": 25, "triggerHpPct": 25, "duration": 5 },
+  { "id": 13, "name": "Tenacity", "effect": "Crowd control lasts 25% less", "ccReductionPct": 25 },
+  { "id": 14, "name": "Giant Slayer", "effect": "More damage to higher-HP targets", "bonusDamagePct": 12, "targetHpThresholdPct": 70 },
+  { "id": 15, "name": "Burning Touch", "effect": "Basic attacks burn", "dotDps": 15, "dotDuration": 3 },
+  { "id": 16, "name": "Frostbite", "effect": "Basic attacks slow slightly", "slowPct": 15, "slowDuration": 2 },
+  { "id": 17, "name": "Guardian Aura", "effect": "Nearby allies take 5% less damage", "auraDamageReductionPct": 5, "auraRadius": 5 },
+  { "id": 18, "name": "Healer's Gift", "effect": "+20% healing given", "healingGivenPct": 20 },
+  { "id": 19, "name": "Creep Hunter", "effect": "+30% damage to creeps", "bonusVsCreepsPct": 30 },
+  { "id": 20, "name": "Revenge", "effect": "+10% damage after an ally dies", "bonusDamagePct": 10, "duration": 10 }
+]

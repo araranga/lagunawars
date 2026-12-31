@@ -1,0 +1,12 @@
+[
+  { "id": "sword", "name": "Sword", "stat": "STR", "attacksPerSecond": 1.2, "damage": 50, "dps": 60, "range": 2.0, "special": "3rd hit does bonus damage", "look": "Straight steel blade, leather grip", "motion": "Three quick slashes", "effect": "Thin white trail" },
+  { "id": "greatsword", "name": "Greatsword", "stat": "STR", "attacksPerSecond": 0.7, "damage": 90, "dps": 63, "range": 2.4, "special": "Wide swing", "look": "Blade nearly as tall as the hero", "motion": "Wide two-handed swing", "effect": "Broad heavy trail" },
+  { "id": "war_hammer", "name": "War Hammer", "stat": "STR", "attacksPerSecond": 0.6, "damage": 100, "dps": 60, "range": 2.1, "special": "Small knockback", "look": "Square iron head, long shaft", "motion": "Overhead smash", "effect": "Dust ring on impact" },
+  { "id": "dual_axes", "name": "Dual Axes", "stat": "STR", "attacksPerSecond": 1.4, "damage": 42, "dps": 59, "range": 1.9, "special": "Faster at low HP", "look": "Two curved hand axes", "motion": "Alternating chops", "effect": "Twin trails" },
+  { "id": "sword_shield", "name": "Sword & Shield", "stat": "STR", "attacksPerSecond": 1.1, "damage": 45, "dps": 50, "range": 1.9, "special": "Blocks some frontal damage", "look": "Short sword, round team-color shield", "motion": "Jab behind the shield", "effect": "Spark on block" },
+  { "id": "daggers", "name": "Daggers", "stat": "AGI", "attacksPerSecond": 2.0, "damage": 28, "dps": 56, "range": 1.6, "special": "Backstab bonus", "look": "Two short curved blades", "motion": "Rapid stabs", "effect": "Flash on backstab" },
+  { "id": "spear", "name": "Spear", "stat": "AGI", "attacksPerSecond": 1.0, "damage": 60, "dps": 60, "range": 2.8, "special": "Long reach", "look": "Long wooden shaft, leaf-shaped tip", "motion": "Straight thrust", "effect": "Line streak" },
+  { "id": "bow", "name": "Bow", "stat": "AGI", "attacksPerSecond": 1.0, "damage": 55, "dps": 55, "range": 9.0, "special": "Long range", "look": "Curved wooden longbow", "motion": "Draw and release", "effect": "Arrow trail" },
+  { "id": "crossbow", "name": "Crossbow", "stat": "AGI", "attacksPerSecond": 0.6, "damage": 90, "dps": 54, "range": 10.0, "special": "Pierces one target", "look": "Heavy stock with steel limbs", "motion": "Aim, fire, crank", "effect": "Thick bolt streak" },
+  { "id": "staff", "name": "Staff", "stat": "INT", "attacksPerSecond": 0.9, "damage": 55, "dps": 50, "range": 8.0, "special": "Ranged magic, small splash", "look": "Twisted wood with a glowing crystal", "motion": "Forward cast", "effect": "Magic orb and small splash" }
+]

@@ -1,0 +1,57 @@
+{
+  "match": {
+    "mode": "5v5",
+    "lane": "single",
+    "targetMinutesMin": 10,
+    "targetMinutesMax": 15,
+    "respawnSecondsStart": 5,
+    "respawnSecondsMax": 20,
+    "respawnScalePerMinute": 1.0,
+    "tickRate": 20,
+    "noLeveling": true,
+    "allEquippedSkillsUnlockedAtStart": true
+  },
+  "hero": {
+    "baseHp": 500,
+    "heightM": 1.8,
+    "moveSpeed": 5.5,
+    "radius": 0.5,
+    "statPoints": 30,
+    "statMin": 5,
+    "statMax": 20,
+    "strHpPerPoint": 30,
+    "strWeaponDamagePctPerPoint": 1,
+    "agiAttackSpeedPctPerPoint": 2,
+    "agiMoveSpeedPctPerPoint": 0.5,
+    "agiWeaponDamagePctPerPoint": 1,
+    "intSkillDamagePctPerPoint": 2,
+    "intCooldownReductionPctPerPoint": 1,
+    "lifestealCapPct": 15
+  },
+  "stunDiminishing": {
+    "windowSeconds": 4,
+    "multiplierPerRepeat": 0.5,
+    "minMultiplier": 0.25
+  },
+  "towers": {
+    "perTeam": 2,
+    "hp": 2500,
+    "damage": 120,
+    "attackSpeed": 0.8,
+    "range": 7,
+    "radius": 1.0
+  },
+  "core": {
+    "perTeam": 1,
+    "hp": 4000,
+    "damage": 150,
+    "attackSpeed": 0.6,
+    "range": 7,
+    "radius": 1.5
+  },
+  "lane": {
+    "length": 60,
+    "width": 14,
+    "spawnOffsetFromCore": 6
+  }
+}
