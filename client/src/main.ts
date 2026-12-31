@@ -417,6 +417,6 @@ function frame() {
 
 ui.showLoadout();
 frame();
-loadHeroTemplate('/models/hero.glb')
-  .catch(err => console.warn('hero.glb failed to load; using procedural warrior: ' + String((err as Error)?.message ?? err)))
+loadHeroTemplate('/models/paladin.glb')
+  .catch(err => console.warn('paladin.glb failed to load; using procedural warrior: ' + String((err as Error)?.message ?? err)))
   .finally(() => void connect());

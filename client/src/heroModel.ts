@@ -10,13 +10,13 @@ import { animateWarriorPose, createWarriorVisual } from './warrior';
 const TEAM_TINT_MATERIAL = /teamcolor/i;
 const FADE_TIME = 0.2;
 const MOVE_SPEED_THRESHOLD = 0.6;
-const HAND_BONE = /palm\.?r$|righthand$/i;
+const HAND_BONE = /palm\.?r$|righthand$|right_hand$/i;
 
 let template: GLTF | null = null;
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
-/** Off by default: the hero is the code-built warrior from the character sheet. Set true to use a rigged hero.glb. */
-const USE_GLB_HERO = false;
+/** Set true to use a rigged GLB hero model (e.g. paladin.glb). */
+const USE_GLB_HERO = true;
 
 export async function loadHeroTemplate(url: string): Promise<void> {
   if (!USE_GLB_HERO) return;
@@ -122,9 +122,9 @@ function createGltfHeroVisual(hero: HeroState, gltf: GLTF): HeroVisual {
   const mixer = new THREE.AnimationMixer(model);
   const clips = gltf.animations;
   const actions: NonNullable<HeroVisual['actions']> = {};
-  const idleClip = pickClip(clips, [/idle_swordright/i, /\|idle$/i, /idle/i]);
-  const runClip = pickClip(clips, [/run_swordright/i, /\|run$/i, /run/i, /walk/i]);
-  const attackClip = pickClip(clips, [/swordattack(?!jump)/i, /attack|punch|slash|swing/i]);
+  const idleClip = pickClip(clips, [/sword_idle/i, /idle_swordright/i, /\|idle$/i, /^idle$/i, /idle/i]);
+  const runClip = pickClip(clips, [/jog_fwd_loop/i, /run_swordright/i, /sprint_loop/i, /\|run$/i, /^run$/i, /run/i, /walk_loop/i, /walk/i]);
+  const attackClip = pickClip(clips, [/sword_regular_a/i, /sword_attack/i, /swordattack(?!jump)/i, /attack|slash|swing|punch/i]);
   if (idleClip) actions.idle = mixer.clipAction(idleClip);
   if (runClip) actions.run = mixer.clipAction(runClip);
   if (attackClip) {
