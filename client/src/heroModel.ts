@@ -69,16 +69,8 @@ function createGltfHeroVisual(hero: HeroState, gltf: GLTF): HeroVisual {
     }
   });
 
-  if (!tinted) {
-    const cloth = new THREE.MeshStandardMaterial({ color: tc, roughness: 0.75, metalness: 0 });
-    const cape = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.95, 0.03), cloth);
-    cape.position.set(0, 1.0, -0.22);
-    cape.castShadow = true;
-    const tabard = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.6, 0.04), cloth);
-    tabard.position.set(0, 0.98, 0.2);
-    tabard.castShadow = true;
-    body.add(cape, tabard);
-  }
+  // No extra cape/tabard boxes for GLB characters; team is shown by ring + HP bar.
+  void tinted;
 
   const nodes: THREE.Object3D[] = [];
   model.traverse(o => nodes.push(o));
