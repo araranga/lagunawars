@@ -18,6 +18,7 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 /** Per-weapon hero GLB models. Weapons without an entry use the default paladin GLB. */
 const HERO_MODELS: Record<string, string> = {
   sword: '/models/vanguard.glb',
+  staff: '/models/staff.glb',
 };
 const DEFAULT_MODEL = '/models/paladin.glb';
 
@@ -50,6 +51,16 @@ function pickClip(clips: THREE.AnimationClip[], patterns: RegExp[]): THREE.Anima
     if (clip) return clip;
   }
   return undefined;
+}
+
+/** Removes forward root motion from locomotion clips so animations stay in place under server authority. */
+function inPlace(clip: THREE.AnimationClip | undefined): THREE.AnimationClip | undefined {
+  if (!clip) return undefined;
+  const tracks = clip.tracks.filter(t => !/(^|\.)hips\d*\.position$/i.test(t.name));
+  if (tracks.length === clip.tracks.length) return clip;
+  const copy = clip.clone();
+  copy.tracks = tracks;
+  return copy;
 }
 
 function createGltfHeroVisual(hero: HeroState, gltf: GLTF): HeroVisual {
@@ -131,8 +142,14 @@ function createGltfHeroVisual(hero: HeroState, gltf: GLTF): HeroVisual {
   const mixer = new THREE.AnimationMixer(model);
   const clips = gltf.animations;
   const actions: NonNullable<HeroVisual['actions']> = {};
-  const idleClip = pickClip(clips, [/sword_idle/i, /idle_swordright/i, /\|idle$/i, /^idle$/i, /idle/i]);
-  const runClip = pickClip(clips, [/jog_fwd_loop/i, /run_swordright/i, /sprint_loop/i, /\|run$/i, /^run$/i, /run/i, /walk_loop/i, /walk/i]);
+  let idleClip = pickClip(clips, [/sword_idle/i, /idle_swordright/i, /\|idle$/i, /^idle$/i, /idle/i]);
+  let runClip = inPlace(pickClip(clips, [/jog_fwd_loop/i, /run_swordright/i, /sprint_loop/i, /\|run$/i, /^run$/i, /run/i, /walk_loop/i, /walk/i]));
+  // Meshy auto-rigs use opaque clip names (human_000093 = idle, human_000089 = walk).
+  if (!idleClip && clips.length) {
+    const sorted = [...clips].sort((a, b) => b.duration - a.duration);
+    idleClip = sorted[0];
+    if (!runClip && sorted.length > 1) runClip = inPlace(sorted[sorted.length - 1]);
+  }
   const attackClip = pickClip(clips, [/sword_regular_a/i, /sword_attack/i, /swordattack(?!jump)/i, /attack|slash|swing|punch/i]);
   if (idleClip) actions.idle = mixer.clipAction(idleClip);
   if (runClip) actions.run = mixer.clipAction(runClip);
