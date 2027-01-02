@@ -6,6 +6,7 @@ import { CONFIG, type HeroState } from '@lagunawars/shared';
 import { HpBar } from './hpbar';
 import { buildWeapon, makeLabel, teamColor, type HeroVisual } from './models';
 import { animateWarriorPose, createWarriorVisual } from './warrior';
+import { buildPoseClips } from './poseClips';
 
 const TEAM_TINT_MATERIAL = /teamcolor/i;
 const FADE_TIME = 0.2;
@@ -56,7 +57,7 @@ function pickClip(clips: THREE.AnimationClip[], patterns: RegExp[]): THREE.Anima
 /** Removes forward root motion from locomotion clips so animations stay in place under server authority. */
 function inPlace(clip: THREE.AnimationClip | undefined): THREE.AnimationClip | undefined {
   if (!clip) return undefined;
-  const tracks = clip.tracks.filter(t => !/(^|\.)hips\d*\.position$/i.test(t.name));
+  const tracks = clip.tracks.filter(t => !/hips\d*\.position$/i.test(t.name));
   if (tracks.length === clip.tracks.length) return clip;
   const copy = clip.clone();
   copy.tracks = tracks;
@@ -150,21 +151,30 @@ function createGltfHeroVisual(hero: HeroState, gltf: GLTF): HeroVisual {
     idleClip = sorted[0];
     if (!runClip && sorted.length > 1) runClip = inPlace(sorted[sorted.length - 1]);
   }
-  const attackClip = pickClip(clips, [/sword_regular_a/i, /sword_attack/i, /swordattack(?!jump)/i, /attack|slash|swing|punch/i]);
+  const glbAttack = pickClip(clips, [/sword_regular_a/i, /sword_attack/i, /swordattack(?!jump)/i, /attack|slash|swing|punch/i]);
+  const glbCast = pickClip(clips, [/cast|spell|magic/i]);
+  const proc = buildPoseClips(model);
+  const attackClip = glbAttack ?? proc.attackA;
   if (idleClip) actions.idle = mixer.clipAction(idleClip);
   if (runClip) actions.run = mixer.clipAction(runClip);
-  if (attackClip) {
-    actions.attack = mixer.clipAction(attackClip);
-    actions.attack.setLoop(THREE.LoopOnce, 1);
-    actions.attack.clampWhenFinished = true;
-  }
+  const once = (clip: THREE.AnimationClip | undefined) => {
+    if (!clip) return undefined;
+    const a = mixer.clipAction(clip);
+    a.setLoop(THREE.LoopOnce, 1);
+    a.clampWhenFinished = true;
+    return a;
+  };
+  actions.attack = once(attackClip);
+  actions.attackAlt = glbAttack ? undefined : once(proc.attackB);
+  actions.cast = once(glbCast ?? proc.cast);
 
   const visual: HeroVisual = {
     root, body, weaponMount, weapon, ring, hpBar,
     weaponId: hero.loadout.weaponId, modelUrl: heroModelUrl(hero.loadout.weaponId), weaponBase, swingAt: 0,
     lastAttackSwingAt: -10, lastSwingAt: hero.attackSwingAt, attackUntil: 0,
+    castUntil: 0, prevCooldowns: [...hero.skillCooldowns],
     prevX: hero.x, prevZ: hero.z, bobPhase: 0,
-    staticModel: !hand,
+    staticModel: !hand, riggedAttack: !!actions.attack,
     mixer, actions,
   };
   if (actions.idle) {
@@ -191,14 +201,25 @@ export function updateHeroRig(v: HeroVisual, dt: number, hero: HeroState, simNow
   v.prevZ = v.root.position.z;
   const speed = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
 
+  // A cooldown jump means the hero just cast a skill (server-authoritative).
+  const casted = hero.skillCooldowns.some((c, i) => c > (v.prevCooldowns[i] ?? 0) + 0.5);
+  v.prevCooldowns = [...hero.skillCooldowns];
+  if (casted && v.actions?.cast) {
+    const cast = v.actions.cast;
+    cast.reset().setEffectiveWeight(1).fadeIn(0.08).play();
+    v.currentAction?.fadeOut(0.12);
+    v.currentAction = cast;
+    v.castUntil = simNow + cast.getClip().duration * 0.75;
+  }
+
   if (hero.attackSwingAt !== v.lastSwingAt) {
     v.lastSwingAt = hero.attackSwingAt;
-    const attack = v.actions?.attack;
+    const attack = (hero.comboStep % 2 === 1 ? v.actions?.attackAlt : undefined) ?? v.actions?.attack;
     if (attack) {
       attack.reset().setEffectiveWeight(1).fadeIn(0.08).play();
       v.currentAction?.fadeOut(0.1);
       v.currentAction = attack;
-      v.attackUntil = simNow + attack.getClip().duration * 0.8;
+      v.attackUntil = simNow + attack.getClip().duration * 0.75;
     }
   }
 
@@ -214,6 +235,6 @@ export function updateHeroRig(v: HeroVisual, dt: number, hero: HeroState, simNow
     v.body.rotation.x = moving * 0.06;
   }
 
-  if (!v.actions || simNow < v.attackUntil) return;
+  if (!v.actions || simNow < Math.max(v.attackUntil, v.castUntil)) return;
   fadeTo(v, speed > MOVE_SPEED_THRESHOLD ? v.actions.run : v.actions.idle);
 }

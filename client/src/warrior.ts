@@ -178,6 +178,7 @@ export function createWarriorVisual(hero: HeroState): HeroVisual {
     root, body, weaponMount, weapon, ring, hpBar,
     weaponId: hero.loadout.weaponId, weaponBase, swingAt: 0,
     lastAttackSwingAt: -10, lastSwingAt: hero.attackSwingAt, attackUntil: 0,
+    castUntil: 0, prevCooldowns: [...hero.skillCooldowns],
     prevX: hero.x, prevZ: hero.z, bobPhase: 0,
     pose,
   };

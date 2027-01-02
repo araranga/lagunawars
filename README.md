@@ -48,7 +48,8 @@ npm run dev
 
 - Hero models are selected per weapon in `HERO_MODELS` in `client/src/heroModel.ts`:
   - `sword` → `client/public/models/vanguard.glb` (Vanguard Knight, from Meshy `base_basic_pbr.glb`: 52-joint Mixamo-style rig, `human_000093` idle + `human_000089` walk with root motion stripped, `RightHand` weapon bone; 2K textures downsampled to 1K).
-  - `staff` → `client/public/models/staff.glb` (Rune Warden, same 52-joint rig, `human_000093` idle clip; 1K textures).
+  - `staff` → `client/public/models/staff.glb` (Rune Warden, same 52-joint rig, `human_000093` idle + `human_000089` walk; 1K textures).
+  - Meshy rigs without an attack/cast export get code-authored procedural pose clips (`client/src/poseClips.ts`): alternating sword swings on basic attack and a two-arm raise on skill cast.
   - All other weapons → `client/public/models/paladin.glb` (Mixamo-style rigged character with `sword_idle`, `jog_fwd_loop`, `sword_regular_a` clips and `mixamorig:RightHand` weapon bone).
   - Meshy `base_high_pbr.glb` exports are unrigged base meshes and are not used. If a GLB fails to load, the code-built procedural warrior (`client/src/warrior.ts`) is used as fallback.
 - `client/public/models/hero.glb` — optional Quaternius "Knight Character" (CC0, via models.codelove.in), currently unused.

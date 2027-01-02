@@ -77,8 +77,17 @@ export interface HeroVisual {
   bobPhase: number;
   pose?: { legL: THREE.Group; legR: THREE.Group; armL: THREE.Group; armR: THREE.Group; phase: number };
   staticModel?: boolean;
+  riggedAttack?: boolean;
+  castUntil: number;
+  prevCooldowns: [number, number, number];
   mixer?: THREE.AnimationMixer;
-  actions?: { idle?: THREE.AnimationAction; run?: THREE.AnimationAction; attack?: THREE.AnimationAction };
+  actions?: {
+    idle?: THREE.AnimationAction;
+    run?: THREE.AnimationAction;
+    attack?: THREE.AnimationAction;
+    attackAlt?: THREE.AnimationAction;
+    cast?: THREE.AnimationAction;
+  };
   currentAction?: THREE.AnimationAction;
 }
 
@@ -209,6 +218,9 @@ export function animateWeaponVisual(v: HeroVisual, hero: HeroState, now: number,
   v.weaponMount.rotation.set(0, 0, 0);
   v.weaponMount.position.copy(base);
   v.body.rotation.y = aimYaw;
+  v.swingAt = p;
+  // When the skeleton plays a dedicated attack clip, don't double-swing the mounted weapon.
+  if (v.riggedAttack) return;
 
   switch (v.weaponId) {
     case 'sword':
@@ -254,7 +266,6 @@ export function animateWeaponVisual(v: HeroVisual, hero: HeroState, now: number,
       v.weaponMount.position.y = base.y + s * 0.25;
       break;
   }
-  v.swingAt = p;
 }
 
 /** Brightens a unit's materials on hit. amount 0..1, eased back to 0 by the caller. */
