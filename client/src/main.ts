@@ -11,7 +11,7 @@ import {
 } from './models';
 import { VfxManager } from './vfx';
 import { buildArenaMap } from './map';
-import { createHeroRig, loadHeroTemplate, updateHeroRig } from './heroModel';
+import { createHeroRig, heroModelUrl, loadHeroTemplates, updateHeroRig } from './heroModel';
 import { statusFor } from './status';
 import { sound } from './sound';
 import { Ui } from './ui';
@@ -264,6 +264,13 @@ function handleSnapshot(snap: Snapshot) {
   for (const h of snap.heroes) {
     liveHeroes.add(h.id);
     let v = heroVisuals.get(h.id);
+    if (v && v.modelUrl !== heroModelUrl(h.loadout.weaponId)) {
+      scene.remove(v.root);
+      v.hpBar.dispose();
+      vfx.removeTrail(h.id);
+      heroVisuals.delete(h.id);
+      v = undefined;
+    }
     if (!v) {
       v = createHeroRig(h);
       heroVisuals.set(h.id, v);
@@ -417,6 +424,4 @@ function frame() {
 
 ui.showLoadout();
 frame();
-loadHeroTemplate('/models/paladin.glb')
-  .catch(err => console.warn('paladin.glb failed to load; using procedural warrior: ' + String((err as Error)?.message ?? err)))
-  .finally(() => void connect());
+loadHeroTemplates().finally(() => void connect());

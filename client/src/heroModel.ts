@@ -12,19 +12,34 @@ const FADE_TIME = 0.2;
 const MOVE_SPEED_THRESHOLD = 0.6;
 const HAND_BONE = /palm\.?r$|righthand$|right_hand$/i;
 
-let template: GLTF | null = null;
+const templates = new Map<string, GLTF>();
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
-/** Set true to use a rigged GLB hero model (e.g. paladin.glb). */
-const USE_GLB_HERO = true;
+/** Per-weapon hero GLB models. Weapons without an entry use the default paladin GLB. */
+const HERO_MODELS: Record<string, string> = {
+  sword: '/models/vanguard.glb',
+};
+const DEFAULT_MODEL = '/models/paladin.glb';
 
-export async function loadHeroTemplate(url: string): Promise<void> {
-  if (!USE_GLB_HERO) return;
-  template = await loader.loadAsync(url);
+/** Loads all configured hero GLBs in parallel; failures fall back to the procedural warrior. */
+export async function loadHeroTemplates(): Promise<void> {
+  const urls = [...new Set([DEFAULT_MODEL, ...Object.values(HERO_MODELS)])];
+  await Promise.all(urls.map(async url => {
+    try {
+      templates.set(url, await loader.loadAsync(url));
+    } catch (err) {
+      console.warn('hero model failed to load: ' + url + ' ' + String((err as Error)?.message ?? err));
+    }
+  }));
 }
 
-/** Uses hero.glb when enabled and loaded, otherwise the warrior from the character sheet. */
+export function heroModelUrl(weaponId: string): string {
+  return HERO_MODELS[weaponId] ?? DEFAULT_MODEL;
+}
+
+/** Uses the GLB for the hero's weapon when loaded, otherwise the warrior from the character sheet. */
 export function createHeroRig(hero: HeroState): HeroVisual {
+  const template = templates.get(heroModelUrl(hero.loadout.weaponId));
   return template ? createGltfHeroVisual(hero, template) : createWarriorVisual(hero);
 }
 
@@ -77,7 +92,8 @@ function createGltfHeroVisual(hero: HeroState, gltf: GLTF): HeroVisual {
   const hand = nodes.find(o => HAND_BONE.test(o.name));
 
   const weaponMount = new THREE.Group();
-  let weaponBase = new THREE.Vector3(0.55, 0.78, 0.2);
+  const size = bounds.getSize(new THREE.Vector3());
+  let weaponBase = new THREE.Vector3(size.x * 0.42, size.y * 0.56, size.z * 0.25);
   if (hand) {
     // The rig sits under a 100x armature scale; the anchor cancels the hand's world scale so weapon units stay in meters.
     root.updateMatrixWorld(true);
@@ -88,6 +104,7 @@ function createGltfHeroVisual(hero: HeroState, gltf: GLTF): HeroVisual {
     anchor.add(weaponMount);
     weaponBase = new THREE.Vector3(0, 0.06, 0);
   } else {
+    // Static (unrigged) GLB: anchor the weapon at an estimated right-hand position.
     body.add(weaponMount);
   }
   weaponMount.position.copy(weaponBase);
@@ -127,9 +144,10 @@ function createGltfHeroVisual(hero: HeroState, gltf: GLTF): HeroVisual {
 
   const visual: HeroVisual = {
     root, body, weaponMount, weapon, ring, hpBar,
-    weaponId: hero.loadout.weaponId, weaponBase, swingAt: 0,
+    weaponId: hero.loadout.weaponId, modelUrl: heroModelUrl(hero.loadout.weaponId), weaponBase, swingAt: 0,
     lastAttackSwingAt: -10, lastSwingAt: hero.attackSwingAt, attackUntil: 0,
     prevX: hero.x, prevZ: hero.z, bobPhase: 0,
+    staticModel: !hand,
     mixer, actions,
   };
   if (actions.idle) {
@@ -170,6 +188,13 @@ export function updateHeroRig(v: HeroVisual, dt: number, hero: HeroState, simNow
   // Procedural warrior (no GLB mixer): animate legs/arms from movement speed.
   if (v.pose) {
     animateWarriorPose(v, dt, speed);
+  } else if (v.staticModel) {
+    // Unrigged static GLB: subtle bob and lean so idle/run still feel alive.
+    v.bobPhase += dt * (speed > MOVE_SPEED_THRESHOLD ? 8 : 2.2);
+    const moving = Math.min(1, speed / 3);
+    v.body.position.y = Math.abs(Math.sin(v.bobPhase)) * 0.045 * moving + Math.sin(v.bobPhase) * 0.012;
+    v.body.rotation.z = Math.sin(v.bobPhase * 0.5) * 0.03 * moving;
+    v.body.rotation.x = moving * 0.06;
   }
 
   if (!v.actions || simNow < v.attackUntil) return;

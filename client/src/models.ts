@@ -66,6 +66,7 @@ export interface HeroVisual {
   ring: THREE.Mesh;
   hpBar: HpBar;
   weaponId: string;
+  modelUrl?: string;
   weaponBase: THREE.Vector3;
   swingAt: number;
   lastAttackSwingAt: number;
@@ -75,6 +76,7 @@ export interface HeroVisual {
   prevZ: number;
   bobPhase: number;
   pose?: { legL: THREE.Group; legR: THREE.Group; armL: THREE.Group; armR: THREE.Group; phase: number };
+  staticModel?: boolean;
   mixer?: THREE.AnimationMixer;
   actions?: { idle?: THREE.AnimationAction; run?: THREE.AnimationAction; attack?: THREE.AnimationAction };
   currentAction?: THREE.AnimationAction;

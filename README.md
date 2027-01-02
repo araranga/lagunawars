@@ -46,8 +46,11 @@ npm run dev
 
 ## Assets and licenses
 
-- Hero is a procedural armored warrior (code-built in `client/src/warrior.ts`) modeled after the provided character reference: steel/leather armor, gold trim, chainmail skirt, long hair/beard, round back shield, and team-colored cape/tabard. No rigged GLB is required.
-- `client/public/models/hero.glb` — optional Quaternius "Knight Character" (CC0, via models.codelove.in). It is not used by default; set `USE_GLB_HERO = true` in `client/src/heroModel.ts` to try it. The loader uses the `Palm.R` (or `RightHand`) bone for the weapon and `Idle_swordRight` / `Run_swordRight` / `Run_swordAttack` clips.
+- Hero models are selected per weapon in `HERO_MODELS` in `client/src/heroModel.ts`:
+  - `sword` → `client/public/models/vanguard.glb` (Vanguard Knight, generated from the character prompt; static PBR mesh with 4K textures downsampled to 1K for browser performance). This model has no skeleton or clips, so the game attaches the sword at an estimated right-hand anchor and applies bob/lean + weapon swing.
+  - All other weapons → `client/public/models/paladin.glb` (Mixamo-style rigged character with `sword_idle`, `jog_fwd_loop`, `sword_regular_a` clips and `mixamorig:RightHand` weapon bone).
+  - If a GLB fails to load, the code-built procedural warrior (`client/src/warrior.ts`) is used as fallback.
+- `client/public/models/hero.glb` — optional Quaternius "Knight Character" (CC0, via models.codelove.in), currently unused.
 - `client/public/hdri/sky.hdr` — Poly Haven "Kloppenheim 02 (Pure Sky)", CC0.
 - Everything else (map textures, rocks, trees, weapons, effects, sounds) is procedural in code.
 
